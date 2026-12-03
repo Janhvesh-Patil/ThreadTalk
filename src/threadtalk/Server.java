@@ -12,7 +12,6 @@ public class Server {
     private static final int PORT = 8081;
 
     public static void main(String[] args) {
-        MessageStore messageStore = new MessageStore();
         Database database;
         try {
             database = new Database("data/chat.db");
@@ -20,6 +19,8 @@ public class Server {
             System.err.println("Failed to open database: " + e.getMessage());
             return;
         }
+
+        MessageStore messageStore = new MessageStore(database);
 
         try (ExecutorService executorService = Executors.newFixedThreadPool(7);
              ServerSocket serverSocket = new ServerSocket(PORT)) {
