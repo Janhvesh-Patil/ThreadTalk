@@ -30,7 +30,7 @@ public class Server {
 
             while (true) {
                 Socket socket = serverSocket.accept();
-                executorService.submit(new ClientHandler(socket, messageStore, database));
+                executorService.submit(new ClientHandler(socket, messageStore));
             }
         } catch (IOException | SQLException e) {
             throw new RuntimeException(e);

@@ -4,18 +4,15 @@ import java.io.*;
 import java.net.Socket;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
-import java.sql.SQLException;
 import java.util.List;
 
 public class ClientHandler implements Runnable {
     private final Socket socket;
     private final MessageStore messageStore;
-    private final Database database;
 
-    public ClientHandler(Socket socket, MessageStore messageStore, Database database) {
+    public ClientHandler(Socket socket, MessageStore messageStore) {
         this.socket = socket;
         this.messageStore = messageStore;
-        this.database = database;
     }
 
     @Override
@@ -95,11 +92,6 @@ public class ClientHandler implements Runnable {
                     String username = URLDecoder.decode(body[0].split("=")[1], StandardCharsets.UTF_8);
                     String content = URLDecoder.decode(body[1].split("=")[1], StandardCharsets.UTF_8);
                     Message message = messageStore.addMessage(username, content);
-                    try {
-                        database.saveMessage(message);
-                    } catch (SQLException e) {
-                        return HttpUtils.buildErrorResponse(500, "Could not save message");
-                    }
                     return HttpUtils.buildJsonResponse("Message sent successfully");
                 } else {
                     return HttpUtils.buildErrorResponse(404, "An error occurred when sending the message");
