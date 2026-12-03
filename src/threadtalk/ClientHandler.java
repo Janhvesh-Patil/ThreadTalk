@@ -21,12 +21,12 @@ public class ClientHandler implements Runnable {
     @Override
     public void run() {
         try (Socket socket = this.socket;
-             BufferedReader bufferedReader = new BufferedReader(new InputStreamReader(socket.getInputStream()));
+             BufferedInputStream bufferedInputStream = new BufferedInputStream(socket.getInputStream());
              PrintWriter printWriter = new PrintWriter(new OutputStreamWriter(socket.getOutputStream(),
                      StandardCharsets.UTF_8), true);) {
 
             HttpUtils httpUtils = new HttpUtils();
-            httpUtils.parser(bufferedReader);
+            httpUtils.parser(bufferedInputStream);
             String response = route(httpUtils);
 
             printWriter.print(response);

@@ -1,10 +1,12 @@
 package threadtalk;
 
-import java.io.BufferedReader;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.stream.Collectors;
 
@@ -12,12 +14,18 @@ public class HttpUtils {
     private String method;
     private String path;
     private String body;
-    private Map<String, String> header = new HashMap<>();
+    private final Map<String, String> header = new HashMap<>();
     private int contentLength;
 
-    public void parser(BufferedReader reader) throws IOException {
+    public void parser(InputStream inputStream) throws IOException {
         //method and path
-        String firstLine = reader.readLine();
+        method = null;
+        path = null;
+        body = "";
+        contentLength = 0;
+        header.clear();
+
+        String firstLine = readLine(inputStream);
 
         if (firstLine == null || firstLine.isBlank()) {
             method = "";
@@ -25,31 +33,93 @@ public class HttpUtils {
             return;
         }
 
-        String[] methodAndPath = firstLine.split(" ");
+        String[] methodAndPath = firstLine.split(" ", -1);
+
+        if (methodAndPath.length != 3) {
+            throw new IOException("Request line format is invalid");
+        }
+
+        if (!methodAndPath[2].equals("HTTP/1.1")) {
+            throw new IOException("Unsupported HTTP version");
+        }
+
+        if (methodAndPath[0].isBlank() || methodAndPath[1].isBlank()) {
+            throw new IOException("Invalid HTTP method or path");
+        }
+
         method = methodAndPath[0];
         path = methodAndPath[1];
 
+
+
         //headers
         String line;
-        while ((line = reader.readLine()) != null && !line.isEmpty()) {
+        while (true) {
+            line = readLine(inputStream);
+
+            if (line == null) {
+                throw new IOException("Incomplete HTTP headers");
+            }
+
+            if (line.isEmpty()) {
+                break;
+            }
+
             String[] keyValuePair = line.split(":", 2);
-            header.put(keyValuePair[0].trim(), keyValuePair[1].trim());
+            if (keyValuePair.length != 2) {
+                throw new IOException("Header malformed");
+            }
+
+            String key = keyValuePair[0].trim().toLowerCase(Locale.ROOT);
+
+            if (key.isEmpty()) {
+                throw new IOException("Header name cannot be empty");
+            }
+
+            if (key.equals("content-length") && header.containsKey(key)) {
+                throw new IOException("Duplicate Content-Length header");
+            }
+
+            header.put(key.toLowerCase(Locale.ROOT), keyValuePair[1].trim());
         }
 
-        String cl = header.get("Content-Length");
-        contentLength = (cl == null) ? 0 : Integer.parseInt(cl);
+        String cl = header.get("content-length");
+
+        try {
+            contentLength = (cl == null) ? 0 : Integer.parseInt(cl);
+        } catch (NumberFormatException e) {
+            throw new IOException("Invalid Content-Length: expected a valid integer", e);
+        }
+
+        if (contentLength < 0) {
+            throw new IOException("Invalid Content-Length: value cannot be negative");
+        }
+
+        if (contentLength > 65536) {
+            throw new IOException("Request body too large: maximum allowed size is 64 KB");
+        }
+
+        if (header.containsKey("transfer-encoding")) {
+            throw new IOException("Transfer-Encoding is not supported");
+        }
 
         //body
-        char[] bodyChars = new char[contentLength];
+        byte[] bodyBytes = new byte[contentLength];
         int totalRead = 0;
 
         while (totalRead < contentLength) {
-            int read = reader.read(bodyChars, totalRead, contentLength - totalRead);
+            int read = inputStream.read(bodyBytes, totalRead, contentLength - totalRead);
+
             if (read == -1) break;
+
             totalRead += read;
         }
 
-        body = new String(bodyChars, 0, totalRead);
+        if (totalRead != contentLength) {
+            throw new IOException("Incomplete HTTP request body");
+        }
+
+        body = new String(bodyBytes, StandardCharsets.UTF_8);
     }
 
     public String getMethod() {
@@ -71,9 +141,10 @@ public class HttpUtils {
     public static String buildJsonResponse(String jsonBody) {
         return "HTTP/1.1 200 OK" +  "\r\n"
                 //Headers
-                + "Content-Type: application/json" + "\r\n" +
+                + "Content-Type: application/json; charset=UTF-8\r\n" +
                 "Content-Length: " + jsonBody.getBytes(StandardCharsets.UTF_8).length + "\r\n" +
-                "Access-Control-Allow-Origin: *" + "\r\n" +
+                "Access-Control-Allow-Origin: *\r\n" +
+                "Connection: close\r\n" +
                 //Body
                 "\r\n" +
                 jsonBody;
@@ -82,9 +153,10 @@ public class HttpUtils {
     public static String buildHtmlResponse(String htmlBody) {
         return "HTTP/1.1 200 OK" +  "\r\n"
                 //Headers
-                + "Content-Type: text/html" + "\r\n" +
+                + "Content-Type: text/html; charset=UTF-8\r\n" +
                 "Content-Length: " + htmlBody.getBytes(StandardCharsets.UTF_8).length + "\r\n" +
                 "Access-Control-Allow-Origin: *" + "\r\n" +
+                "Connection: close \r\n" +
                 //Body
                 "\r\n" +
                 htmlBody;
@@ -95,10 +167,13 @@ public class HttpUtils {
                 switch (statusCode) {
                     case 400 -> "Bad Request";
                     case 404 -> "Not Found";
+                    case 413 -> "Content Too Large";
+                    case 500 -> "Internal Server Error";
                     default -> "Unknown";
                 } + "\r\n" +
                 "Content-Type: text/plain" + "\r\n" +
                 "Content-Length: " + message.getBytes(StandardCharsets.UTF_8).length + "\r\n" +
+                "Connection: close \r\n" +
                 //Body
                 "\r\n" +
                 message;
@@ -124,6 +199,7 @@ public class HttpUtils {
                 "Content-Length: " +
                 content.getBytes(StandardCharsets.UTF_8).length + "\r\n" +
                 "Access-Control-Allow-Origin: *\r\n" +
+                "Connection: close\r\n" +
                 "\r\n" +
                 content;
     }
@@ -136,5 +212,38 @@ public class HttpUtils {
                 .replace("\n", "\\n")
                 .replace("\r", "\\r")
                 .replace("\t", "\\t");
+    }
+
+    private static String readLine(InputStream input) throws IOException {
+        ByteArrayOutputStream buffer = new ByteArrayOutputStream();
+
+        while (true) {
+            int data = input.read();
+
+            //End of stream
+            if (data == -1) {
+                if (buffer.size() == 0) {
+                    return null;
+                }
+                break;
+            }
+
+            //End of Line
+            if (data == '\n') {
+                break;
+            }
+
+            if (data == '\r') {
+                continue;
+            }
+
+            if (buffer.size() >= 8192) {
+                throw new IOException("Maximum header length reached");
+            }
+
+            buffer.write(data);
+        }
+
+        return buffer.toString(StandardCharsets.ISO_8859_1);
     }
 }
