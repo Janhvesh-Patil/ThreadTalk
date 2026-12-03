@@ -28,17 +28,29 @@ public class Database {
         }
     }
 
-    public synchronized void saveMessage(Message message) throws SQLException {
+    public synchronized Message saveMessage(Message message) throws SQLException {
         String query = """
                 INSERT INTO messages(username, content, timestamp) VALUES (?, ?, ?);
                 """;
 
-        try (PreparedStatement preparedStatement = connection.prepareStatement(query)) {
+        try (PreparedStatement preparedStatement = connection.prepareStatement(query,
+                Statement.RETURN_GENERATED_KEYS);
+        ) {
             preparedStatement.setString(1, message.getUsername());
             preparedStatement.setString(2, message.getContent());
             preparedStatement.setString(3, message.getTimestamp().toString());
 
             preparedStatement.executeUpdate();
+
+            try (ResultSet generatedKeys = preparedStatement.getGeneratedKeys()) {
+                if (!generatedKeys.next()) {
+                    throw new SQLException("Failed to retrieve generated message ID");
+                }
+
+                int id = generatedKeys.getInt(1);
+
+                return new Message(id, message.getUsername(), message.getContent(), message.getTimestamp());
+            }
         }
     }
 
