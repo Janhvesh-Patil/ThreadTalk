@@ -101,6 +101,10 @@ public class ClientHandler implements Runnable {
                         return HttpUtils.buildErrorResponse(400, "Content is required");
                     }
 
+                    if (containsControlCharacters(username) || containsControlCharacters(content)) {
+                        return HttpUtils.buildErrorResponse(400, "Control characters are not allowed");
+                    }
+
                     if (username.length() > 40) {
                         return HttpUtils.buildErrorResponse(400, "Username has " +
                                 username.length() +
@@ -140,5 +144,14 @@ public class ClientHandler implements Runnable {
 
             return stringBuilder.toString();
         }
+    }
+
+    private boolean containsControlCharacters(String value) {
+        for (int i = 0; i < value.length(); i++) {
+            if (Character.isISOControl(value.charAt(i))) {
+                return true;
+            }
+        }
+        return false;
     }
 }
