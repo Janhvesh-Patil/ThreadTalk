@@ -2,9 +2,9 @@ package threadtalk;
 
 import java.io.*;
 import java.net.Socket;
-import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Map;
 
 public class ClientHandler implements Runnable {
     private final Socket socket;
@@ -77,7 +77,8 @@ public class ClientHandler implements Runnable {
                             return HttpUtils.buildTextResponse(readFile("frontend/script.js"),
                                     "application/javascript");
                         } catch (IOException e) {
-                            return HttpUtils.buildErrorResponse(500, "Could not read JavaScript file");
+                            return HttpUtils.buildErrorResponse(500,
+                                    "Could not read JavaScript file");
                         }
                     }
                     case "/messages" -> {
@@ -88,16 +89,39 @@ public class ClientHandler implements Runnable {
                 }
             } case "POST" -> {
                 if (path.equals("/send")) {
-                    String[] body = httpUtils.getBody().split("&");
-                    String username = URLDecoder.decode(body[0].split("=")[1], StandardCharsets.UTF_8);
-                    String content = URLDecoder.decode(body[1].split("=")[1], StandardCharsets.UTF_8);
-                    Message message = messageStore.addMessage(username, content);
+                    Map<String, String> formData = httpUtils.parseFormBody();
+                    String username = formData.get("username");
+                    String content = formData.get("content");
+
+                    if (username == null || username.isBlank()) {
+                        return HttpUtils.buildErrorResponse(400, "Username is required");
+                    }
+
+                    if (content == null || content.isBlank()) {
+                        return HttpUtils.buildErrorResponse(400, "Content is required");
+                    }
+
+                    if (username.length() > 40) {
+                        return HttpUtils.buildErrorResponse(400, "Username has " +
+                                username.length() +
+                                " characters, but username characters cannot exceed 40 characters");
+                    }
+
+                    if (content.length() > 2000) {
+                        return HttpUtils.buildErrorResponse(400, "Content has " +
+                                content.length() +
+                                " characters, but content characters cannot exceed 2000 characters");
+                    }
+
+                    messageStore.addMessage(username, content);
                     return HttpUtils.buildJsonResponse("Message sent successfully");
                 } else {
-                    return HttpUtils.buildErrorResponse(404, "An error occurred when sending the message");
+                    return HttpUtils.buildErrorResponse(404,
+                            "An error occurred when sending the message");
                 }
             } default -> {
-                return HttpUtils.buildErrorResponse(404, "An error occurred when sending the message");
+                return HttpUtils.buildErrorResponse(404,
+                        "An error occurred when sending the message");
             }
         }
 

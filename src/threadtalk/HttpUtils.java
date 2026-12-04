@@ -3,6 +3,7 @@ package threadtalk;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.List;
@@ -130,10 +131,6 @@ public class HttpUtils {
         return path;
     }
 
-    public int getContentLength() {
-        return contentLength;
-    }
-
     public String getBody() {
         return body;
     }
@@ -245,5 +242,24 @@ public class HttpUtils {
         }
 
         return buffer.toString(StandardCharsets.ISO_8859_1);
+    }
+
+    public Map<String, String> parseFormBody() {
+        Map<String, String> bodyParams = new HashMap<>();
+
+        String[] params = body.split("&", -1);
+
+        for (String param: params) {
+            String[] pairs = param.split("=", 2);
+
+            if (pairs.length != 2) {
+                throw new IllegalArgumentException("Invalid parameters passed");
+            }
+            String decodedKey = URLDecoder.decode(pairs[0], StandardCharsets.UTF_8);
+            String decodedValue = URLDecoder.decode(pairs[1], StandardCharsets.UTF_8);
+            bodyParams.put(decodedKey, decodedValue);
+        }
+
+        return bodyParams;
     }
 }
