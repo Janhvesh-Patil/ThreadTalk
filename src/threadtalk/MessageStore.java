@@ -9,6 +9,13 @@
         private final List<Message> messages = new ArrayList<>();
         private final Database database;
 
+        public static class DatabaseException extends RuntimeException {
+
+            public DatabaseException(String message, Throwable cause) {
+                super(message, cause);
+            }
+        }
+
         public MessageStore(Database database) {
             this.database = database;
         }
@@ -20,7 +27,7 @@
                 messages.add(returnedMessage);
                 return returnedMessage;
             } catch (SQLException e) {
-                throw new RuntimeException(e);
+                throw new DatabaseException("Failed to save message to database", e);
             }
         }
 

@@ -38,6 +38,15 @@ public class ClientHandler implements Runnable {
                 String response = HttpUtils.buildErrorResponse(400, "Invalid form data");
                 printWriter.print(response);
                 printWriter.flush();
+            } catch (MessageStore.DatabaseException e) {
+                e.printStackTrace();
+
+                String response = HttpUtils.buildErrorResponse(
+                        500, "Internal Server Error"
+                );
+
+                printWriter.print(response);
+                printWriter.flush();
             }
 
         } catch (IOException e) {
