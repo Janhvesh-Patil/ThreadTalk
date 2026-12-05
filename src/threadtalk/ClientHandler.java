@@ -22,6 +22,7 @@ public class ClientHandler implements Runnable {
              PrintWriter printWriter = new PrintWriter(new OutputStreamWriter(socket.getOutputStream(),
                      StandardCharsets.UTF_8), true);) {
 
+            socket.setSoTimeout(5000);
             try {
                 HttpUtils httpUtils = new HttpUtils();
                 httpUtils.parser(bufferedInputStream);
