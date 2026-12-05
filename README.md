@@ -105,7 +105,9 @@ curl -L -o lib/sqlite-jdbc-3.53.2.0.jar https://repo1.maven.org/maven2/org/xeria
 
 ```powershell
 New-Item -ItemType Directory -Force out
-javac -cp "lib/sqlite-jdbc-3.53.2.0.jar" -d out src/threadtalk/*.java
+$files = Get-ChildItem -Path src/threadtalk -Filter *.java | ForEach-Object { $_.FullName }
+
+javac -cp "lib/sqlite-jdbc-3.53.2.0.jar" -d out $files
 ```
 
 **macOS / Linux:**
