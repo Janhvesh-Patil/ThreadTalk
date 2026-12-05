@@ -3,6 +3,8 @@ package threadtalk;
 import java.io.IOException;
 import java.net.ServerSocket;
 import java.net.Socket;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.sql.SQLException;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
@@ -14,10 +16,13 @@ public class Server {
     public static void main(String[] args) {
         Database database;
         try {
+            Files.createDirectories(Path.of("data"));
             database = new Database("data/chat.db");
         } catch (SQLException e) {
             System.err.println("Failed to open database: " + e.getMessage());
             return;
+        } catch (IOException e) {
+            throw new RuntimeException(e);
         }
 
         MessageStore messageStore = new MessageStore(database);
