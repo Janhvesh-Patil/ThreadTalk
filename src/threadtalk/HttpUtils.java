@@ -18,6 +18,24 @@ public class HttpUtils {
     private final Map<String, String> header = new HashMap<>();
     private int contentLength;
 
+    public static class HttpException extends IOException {
+        private final int statusCode;
+
+        public HttpException(int statusCode, String message) {
+            super(message);
+            this.statusCode = statusCode;
+        }
+
+        public HttpException(int statusCode, String message, Throwable cause) {
+            super(message, cause);
+            this.statusCode = statusCode;
+        }
+
+        public int getStatusCode() {
+            return statusCode;
+        }
+    }
+
     public void parser(InputStream inputStream) throws IOException {
         //method and path
         method = null;
@@ -37,15 +55,15 @@ public class HttpUtils {
         String[] methodAndPath = firstLine.split(" ", -1);
 
         if (methodAndPath.length != 3) {
-            throw new IOException("Request line format is invalid");
+            throw new HttpException(400, "Request line format is invalid");
         }
 
         if (!methodAndPath[2].equals("HTTP/1.1")) {
-            throw new IOException("Unsupported HTTP version");
+            throw new HttpException(400, "Unsupported HTTP version");
         }
 
         if (methodAndPath[0].isBlank() || methodAndPath[1].isBlank()) {
-            throw new IOException("Invalid HTTP method or path");
+            throw new HttpException(400 ,"Invalid HTTP method or path");
         }
 
         method = methodAndPath[0];
@@ -59,7 +77,7 @@ public class HttpUtils {
             line = readLine(inputStream);
 
             if (line == null) {
-                throw new IOException("Incomplete HTTP headers");
+                throw new HttpException(400, "Incomplete HTTP headers");
             }
 
             if (line.isEmpty()) {
@@ -68,17 +86,17 @@ public class HttpUtils {
 
             String[] keyValuePair = line.split(":", 2);
             if (keyValuePair.length != 2) {
-                throw new IOException("Header malformed");
+                throw new HttpException(400, "Header malformed");
             }
 
             String key = keyValuePair[0].trim().toLowerCase(Locale.ROOT);
 
             if (key.isEmpty()) {
-                throw new IOException("Header name cannot be empty");
+                throw new HttpException(400, "Header name cannot be empty");
             }
 
             if (key.equals("content-length") && header.containsKey(key)) {
-                throw new IOException("Duplicate Content-Length header");
+                throw new HttpException(400, "Duplicate Content-Length header");
             }
 
             header.put(key.toLowerCase(Locale.ROOT), keyValuePair[1].trim());
@@ -89,19 +107,19 @@ public class HttpUtils {
         try {
             contentLength = (cl == null) ? 0 : Integer.parseInt(cl);
         } catch (NumberFormatException e) {
-            throw new IOException("Invalid Content-Length: expected a valid integer", e);
+            throw new HttpException(400, "Invalid Content-Length: expected a valid integer", e);
         }
 
         if (contentLength < 0) {
-            throw new IOException("Invalid Content-Length: value cannot be negative");
+            throw new HttpException(400, "Invalid Content-Length: value cannot be negative");
         }
 
         if (contentLength > 65536) {
-            throw new IOException("Request body too large: maximum allowed size is 64 KB");
+            throw new HttpException(413, "Request body too large: maximum allowed size is 64 KB");
         }
 
         if (header.containsKey("transfer-encoding")) {
-            throw new IOException("Transfer-Encoding is not supported");
+            throw new HttpException(400, "Transfer-Encoding is not supported");
         }
 
         //body
@@ -117,7 +135,7 @@ public class HttpUtils {
         }
 
         if (totalRead != contentLength) {
-            throw new IOException("Incomplete HTTP request body");
+            throw new HttpException(400, "Incomplete HTTP request body");
         }
 
         body = new String(bodyBytes, StandardCharsets.UTF_8);
