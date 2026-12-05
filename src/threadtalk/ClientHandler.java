@@ -170,7 +170,8 @@ public class ClientHandler implements Runnable {
 
     private boolean containsControlCharacters(String value) {
         for (int i = 0; i < value.length(); i++) {
-            if (Character.isISOControl(value.charAt(i))) {
+            char c = value.charAt(i);
+            if (Character.isISOControl(c) && c != '\n' && c != '\r' && c != '\t') {
                 return true;
             }
         }

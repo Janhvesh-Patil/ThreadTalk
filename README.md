@@ -13,7 +13,8 @@ Built as a deliberate learning exercise to understand concurrency and backend fu
 - Messages are stored in a thread-safe in-memory list and persisted to SQLite
 - The frontend polls for new messages every 2 seconds
 - Chat history survives server restarts
-- Basic request validation and HTTP error handling
+- Request validation with proper HTTP errors: malformed requests get `400`, oversized bodies (over 64 KB) get `413`, database failures get `500`
+- Usernames are limited to 40 characters and messages to 2000; multi-line messages are supported
 - Automatically creates the database directory on startup
 
 ---
@@ -28,7 +29,7 @@ This project exists to make concurrency tangible before a framework hides it.
 | Race conditions | `MessageStore` — shared mutable state accessed by multiple threads |
 | `synchronized` | `MessageStore` and `Database` — protects shared state and database operations |
 | JDBC with SQLite | Single shared connection, synchronized database operations, schema initialization on startup |
-| Raw HTTP parsing | Manual request line, header, and body parsing without a web framework |
+| Raw HTTP parsing | Manual request line, header, and body parsing (byte-accurate `Content-Length`) without a web framework |
 | HTTP request handling | Routing, form parsing, validation, and HTTP response construction |
 
 Spring Boot's request handling, transaction management, and connection pooling build on many of the same backend concepts explored in this project.
@@ -37,7 +38,7 @@ Spring Boot's request handling, transaction management, and connection pooling b
 
 ## Tech stack
 
-- **Java 25** — raw `ServerSocket`, `ExecutorService`, `synchronized`
+- **Java** — built with Java 25, requires Java 21 or newer. Uses raw `ServerSocket`, `ExecutorService`, `synchronized`
 - **SQLite via JDBC** — `org.xerial:sqlite-jdbc:3.53.2.0`
 - **HTML / CSS / JavaScript** — vanilla, no frontend framework
 - **Tailwind CSS** — via CDN for styling only
@@ -59,8 +60,10 @@ ThreadTalk/
 │   ├── index.html
 │   ├── style.css
 │   └── script.js
-├── lib/
-│   └── sqlite-jdbc-3.53.2.0.jar
+├── test/
+│   └── load_test.py         # Concurrent load test (Python 3, standard library only)
+├── lib/                     # Created in step 2 (SQLite JDBC jar, not committed)
+├── out/                     # Created in step 3 (compiled classes, not committed)
 ├── data/
 │   └── chat.db              # Created automatically at runtime
 └── README.md
@@ -139,13 +142,35 @@ Navigate to [http://localhost:8081](http://localhost:8081) in your browser. Open
 
 ---
 
+## Testing
+
+`test/load_test.py` sends 100 simultaneous `POST /send` requests, including non-ASCII text, quotes, `&`, `=` and `%`. It then checks that:
+
+- all 100 requests returned `200`
+- exactly 100 new messages were stored
+- message IDs are unique and in increasing order
+
+It needs Python 3 and nothing else. Start the server first, then run from the project root:
+
+```bash
+python test/load_test.py
+```
+
+Use `python3` on macOS / Linux. The test writes to the real database, so to reset the chat afterwards, stop the server and delete `data/chat.db`.
+
+To check persistence manually: send a few messages, stop and restart the server, then reload the page. The same messages should appear in the same order.
+
+---
+
 ## Concurrency design
 
-`MessageStore` is the shared in-memory component accessed by client-handler threads. Its synchronized methods protect the message list from concurrent modifications and ensure that shared state remains consistent.
+`MessageStore` is the shared in-memory component accessed by client-handler threads. Its synchronized methods protect the message list from concurrent modifications and ensure that every thread sees the latest state.
 
-When a message is added, `MessageStore` first persists it through `Database`. SQLite generates the message ID, which is returned to the application and stored alongside the message in memory.
+When a message is added, `MessageStore` first persists it through `Database`. SQLite generates the message ID, which is returned and stored alongside the message in memory. If the database write fails, nothing is added to memory and the client receives a `500`, so a message never appears sent unless it was saved.
 
-`Database` uses a shared JDBC connection. Synchronized database operations prevent multiple Java threads from accessing that connection concurrently.
+Saving to SQLite and adding to the in-memory list happen under one lock, so two concurrent requests cannot be saved in one order and listed in another: list order always matches database order. The cost is that reads wait while a write is in progress, which is acceptable at this scale.
+
+`Database` uses a shared JDBC connection. Synchronized database operations prevent multiple Java threads from using that connection concurrently. Locks are always taken in the same order (`MessageStore`, then `Database`), and `Database` never calls back into `MessageStore`, so the two cannot deadlock.
 
 At startup, existing messages are loaded from SQLite into `MessageStore`, allowing chat history to survive server restarts.
 
@@ -156,6 +181,7 @@ At startup, existing messages are loaded from SQLite into `MessageStore`, allowi
 - **Polling, not WebSockets** — the frontend checks for messages every 2 seconds rather than receiving push updates
 - **Full history on every poll** — each polling request retrieves and sends the entire message history instead of only new messages
 - **Single chat room** — no named rooms or user authentication
+- **Needs internet for styling** — Tailwind CSS is loaded from a CDN, so the page is unstyled offline
 - **Manual dependency management** — the SQLite JDBC driver must be downloaded manually; no build tool dependency management
 - **Not production-ready** — basic HTTP implementation without the security, scalability, and operational features expected of a production server
 
