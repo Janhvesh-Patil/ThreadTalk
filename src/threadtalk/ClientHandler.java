@@ -20,7 +20,7 @@ public class ClientHandler implements Runnable {
         try (Socket socket = this.socket;
              BufferedInputStream bufferedInputStream = new BufferedInputStream(socket.getInputStream());
              PrintWriter printWriter = new PrintWriter(new OutputStreamWriter(socket.getOutputStream(),
-                     StandardCharsets.UTF_8), true);) {
+                     StandardCharsets.UTF_8), true)) {
 
             socket.setSoTimeout(5000);
             try {
@@ -107,6 +107,8 @@ public class ClientHandler implements Runnable {
                         List<Message> messages = messageStore.getAllMessages();
                         String jsonMessages = HttpUtils.messagesToJson(messages);
                         return HttpUtils.buildJsonResponse(jsonMessages);
+                    } default -> {
+                        return HttpUtils.buildErrorResponse(404, "Could not find the resource");
                     }
                 }
             } case "POST" -> {
@@ -150,8 +152,6 @@ public class ClientHandler implements Runnable {
                         "An error occurred when sending the message");
             }
         }
-
-        return HttpUtils.buildErrorResponse(400, "Bad request received");
     }
 
     private String readFile(String filePath) throws IOException {

@@ -149,10 +149,6 @@ public class HttpUtils {
         return path;
     }
 
-    public String getBody() {
-        return body;
-    }
-
     public static String buildJsonResponse(String jsonBody) {
         return "HTTP/1.1 200 OK" +  "\r\n"
                 //Headers
@@ -171,7 +167,7 @@ public class HttpUtils {
                 + "Content-Type: text/html; charset=UTF-8\r\n" +
                 "Content-Length: " + htmlBody.getBytes(StandardCharsets.UTF_8).length + "\r\n" +
                 "Access-Control-Allow-Origin: *" + "\r\n" +
-                "Connection: close \r\n" +
+                "Connection: close\r\n" +
                 //Body
                 "\r\n" +
                 htmlBody;
@@ -188,7 +184,7 @@ public class HttpUtils {
                 } + "\r\n" +
                 "Content-Type: text/plain" + "\r\n" +
                 "Content-Length: " + message.getBytes(StandardCharsets.UTF_8).length + "\r\n" +
-                "Connection: close \r\n" +
+                "Connection: close\r\n" +
                 //Body
                 "\r\n" +
                 message;
