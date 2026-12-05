@@ -22,12 +22,24 @@ public class ClientHandler implements Runnable {
              PrintWriter printWriter = new PrintWriter(new OutputStreamWriter(socket.getOutputStream(),
                      StandardCharsets.UTF_8), true);) {
 
-            HttpUtils httpUtils = new HttpUtils();
-            httpUtils.parser(bufferedInputStream);
-            String response = route(httpUtils);
+            try {
+                HttpUtils httpUtils = new HttpUtils();
+                httpUtils.parser(bufferedInputStream);
+                String response = route(httpUtils);
 
-            printWriter.print(response);
-            printWriter.flush();
+                printWriter.print(response);
+                printWriter.flush();
+            } catch (HttpUtils.HttpException e) {
+                String response = HttpUtils.buildErrorResponse(e.getStatusCode(), e.getMessage());
+
+                printWriter.print(response);
+                printWriter.flush();
+            } catch (IllegalArgumentException e) {
+                String response = HttpUtils.buildErrorResponse(400, "Invalid form data");
+                printWriter.print(response);
+                printWriter.flush();
+            }
+
         } catch (IOException e) {
             throw new RuntimeException(e);
         }
